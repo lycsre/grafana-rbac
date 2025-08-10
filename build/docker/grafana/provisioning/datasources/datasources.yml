@@ -1,0 +1,23 @@
+apiVersion: 1
+
+datasources:
+  # 測試用的假資料來源
+  - name: TestDB
+    type: testdb
+    access: proxy
+    isDefault: true
+    editable: true
+    jsonData:
+      sslMode: disable
+
+  # Prometheus 模擬器 (如果需要)
+  - name: Prometheus-Test
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: false
+    editable: true
+    jsonData:
+      httpMethod: POST
+      timeInterval: 30s
+    # 如果 prometheus 容器不存在，這個資料來源會顯示為不可用，但不會影響測試

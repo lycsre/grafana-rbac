@@ -1,0 +1,29 @@
+{
+  "org":
+  - depdid: "department-A"
+    members:
+      - "john.doe@company.com"
+      - "jane.smith@company.com"
+      - "mike.johnson@company.com"
+      - "sarah.brown@company.com"
+
+  - depdid: "department-B"
+    members:
+      - "bob.wilson@company.com"
+      - "alice.davis@company.com"
+      - "charlie.lee@company.com"
+      - "diana.martin@company.com"
+
+  - depdid: "department-C"
+    members:
+      - "helen.garcia@company.com"
+      - "robert.miller@company.com"
+      - "lisa.anderson@company.com"
+
+  - depdid: "department-D"
+    members:
+      - "david.thompson@company.com"
+      - "emily.white@company.com"
+      - "james.harris@company.com"
+      - "maria.clark@company.com"
+}

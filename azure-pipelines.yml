@@ -1,0 +1,111 @@
+name: 'Grafana RBAC GitOps $(Date:yyyyMMdd)$(Rev:.r)'
+
+trigger:
+  branches:
+    include:
+    - main
+  paths:
+    include:
+    - config/*
+    - src/*
+    - cli.py
+    - requirements.txt
+    exclude:
+    - README.md
+    - test/*
+
+pr:
+  branches:
+    include:
+    - main
+  paths:
+    include:
+    - config/*
+    - src/*
+
+variables:
+- name: pythonVersion
+  value: '3.11'
+- name: vmImageName
+  value: 'ubuntu-latest'
+
+stages:
+# Stage 1: Configuration Validation
+- stage: ConfigValidation
+  displayName: 'Config Validation'
+  jobs:
+  - template: .azure/pipelines/templates/validation-stage.yml
+    parameters:
+      pythonVersion: $(pythonVersion)
+
+# Stage 2: Deploy to TEST Environment
+- stage: DeployTest
+  displayName: 'Deploy to TEST'
+  dependsOn: ConfigValidation
+  condition: succeeded()
+  variables:
+  - group: grafana-rbac-test-secrets
+  jobs:
+  - template: .azure/pipelines/templates/sync-stage.yml
+    parameters:
+      stageName: 'TEST'
+      environments: ['hq-test', 'jp-test']
+      pythonVersion: $(pythonVersion)
+      requireApproval: false
+
+# Stage 3: Deploy to STAGING Environment  
+- stage: DeployStaging
+  displayName: 'Deploy to STAGING'
+  dependsOn: DeployTest
+  condition: succeeded()
+  variables:
+  - group: grafana-rbac-staging-secrets
+  jobs:
+  - deployment: DeployToStaging
+    displayName: 'Deploy to STAGING Environment'
+    environment: 'grafana-rbac-staging'
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - template: .azure/pipelines/templates/sync-stage.yml
+            parameters:
+              stageName: 'STAGING'
+              environments: ['hq-stag', 'jp-stag']
+              pythonVersion: $(pythonVersion)
+              requireApproval: true
+
+# Stage 4: Deploy to PRODUCTION Environment
+- stage: DeployProduction
+  displayName: 'Deploy to PRODUCTION'
+  dependsOn: DeployStaging
+  condition: succeeded()
+  variables:
+  - group: grafana-rbac-production-secrets
+  jobs:
+  - deployment: DeployToProduction
+    displayName: 'Deploy to PRODUCTION Environment'
+    environment: 'grafana-rbac-production'
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - template: .azure/pipelines/templates/sync-stage.yml
+            parameters:
+              stageName: 'PRODUCTION'
+              environments: ['hq-prod', 'jp-prod']
+              pythonVersion: $(pythonVersion)
+              requireApproval: true
+
+# Post-deployment notifications
+- stage: PostDeployment
+  displayName: 'Post Deployment'
+  dependsOn: 
+  - DeployProduction
+  condition: always()
+  jobs:
+  - template: .azure/pipelines/templates/notification.yml
+    parameters:
+      testResult: ${{ dependencies.DeployTest.result }}
+      stagingResult: ${{ dependencies.DeployStaging.result }}
+      productionResult: ${{ dependencies.DeployProduction.result }}

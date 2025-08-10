@@ -1,0 +1,118 @@
+version: '3.8'
+
+services:
+  # Grafana 服務
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana-rbac-test
+    ports:
+      - "3000:3000"
+    environment:
+      # 基本配置
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+      - GF_INSTALL_PLUGINS=
+      
+      # API 配置
+      - GF_FEATURE_TOGGLES_ENABLE=
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+      
+      # 資料庫配置
+      - GF_DATABASE_TYPE=postgres
+      - GF_DATABASE_HOST=postgres:5432
+      - GF_DATABASE_NAME=grafana
+      - GF_DATABASE_USER=grafana
+      - GF_DATABASE_PASSWORD=grafana_pass
+      
+      # 安全配置
+      - GF_SECURITY_SECRET_KEY=grafana_rbac_secret_key
+      - GF_SECURITY_DISABLE_GRAVATAR=true
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./build/docker/grafana/provisioning:/etc/grafana/provisioning
+      - ./build/docker/grafana/grafana.ini:/etc/grafana/grafana.ini:ro
+    depends_on:
+      - postgres
+    networks:
+      - grafana-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # PostgreSQL 資料庫
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres-grafana-rbac
+    environment:
+      - POSTGRES_DB=grafana
+      - POSTGRES_USER=grafana
+      - POSTGRES_PASSWORD=grafana_pass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - grafana-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grafana"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  # Redis (會話儲存和快取)
+  redis:
+    image: redis:7-alpine
+    container_name: redis-grafana-rbac
+    command: redis-server --appendonly yes --requirepass redis_pass
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - grafana-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  # RBAC 服務 (用於測試)
+  rbac-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.rbac
+    container_name: rbac-service
+    ports:
+      - "8000:8000"
+    environment:
+      - GRAFANA_URL=http://grafana:3000
+      - GRAFANA_API_KEY=${GRAFANA_API_KEY:-}
+      - REDIS_URL=redis://redis_pass@redis:6379/0
+      - LOG_LEVEL=INFO
+    volumes:
+      - ./config:/app/config:ro
+      - ./test/data:/app/test/data:ro
+      - ./src:/app/src:ro
+      - ./cli.py:/app/cli.py:ro
+    depends_on:
+      - grafana
+      - redis
+    networks:
+      - grafana-network
+    restart: unless-stopped
+    command: python -m http.server 8000
+    working_dir: /app
+
+volumes:
+  grafana_data:
+    driver: local
+  postgres_data:
+    driver: local  
+  redis_data:
+    driver: local
+
+networks:
+  grafana-network:
+    driver: bridge
